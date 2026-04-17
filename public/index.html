@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CAH Online Multiplayer</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel2: #1f2430;
+      --text: #f4f4f4;
+      --muted: #a6adbb;
+      --accent: #ffffff;
+      --blackCard: #0b0b0b;
+      --whiteCard: #fafafa;
+      --whiteText: #141414;
+      --border: #2f3542;
+      --good: #65d46e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: linear-gradient(180deg, #0f1115, #121723);
+      color: var(--text); font-family: Inter, system-ui, sans-serif;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    h1, h2, h3, p { margin-top: 0; }
+    .panel {
+      background: rgba(23,26,33,.95); border: 1px solid var(--border);
+      border-radius: 20px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .hidden { display: none !important; }
+    .topgrid, .gamegrid { display: grid; gap: 18px; }
+    .topgrid { grid-template-columns: 1.1fr .9fr; }
+    .gamegrid { grid-template-columns: 320px 1fr; align-items: start; }
+    @media (max-width: 900px) {
+      .topgrid, .gamegrid { grid-template-columns: 1fr; }
+    }
+    input, button, select {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: #0f131b; color: var(--text); font-size: 15px;
+    }
+    button {
+      cursor: pointer; background: #f2f2f2; color: #111; border: none; font-weight: 700;
+    }
+    button.secondary { background: #222938; color: var(--text); border: 1px solid var(--border); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .row { display: flex; gap: 12px; }
+    .row > * { flex: 1; }
+    .stack { display: grid; gap: 12px; }
+    .small { color: var(--muted); font-size: 14px; }
+    .banner {
+      padding: 12px 14px; border-radius: 12px; background: #101623; border: 1px solid var(--border);
+    }
+    .scoreboard { display: grid; gap: 10px; }
+    .player {
+      padding: 12px 14px; border-radius: 14px; background: #101623; border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .player strong { display: block; }
+    .badge {
+      padding: 4px 8px; font-size: 12px; border-radius: 999px; background: #2a3140; color: white;
+    }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    .card {
+      border-radius: 20px; padding: 18px; min-height: 230px; display: flex; flex-direction: column;
+      justify-content: space-between; border: 1px solid rgba(255,255,255,.08);
+      transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
+      user-select: none;
+    }
+    .card:hover { transform: translateY(-2px); }
+    .black { background: var(--blackCard); color: white; }
+    .white { background: var(--whiteCard); color: var(--whiteText); }
+    .selected { outline: 4px solid #8cb4ff; transform: translateY(-4px); }
+    .meta { font-size: 12px; opacity: .8; }
+    .judgeWall .card { min-height: 180px; }
+    .submission { cursor: pointer; }
+    .submission .meta { opacity: .65; }
+    .pill { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px; font-size:12px; background:#2a3140; }
+    .status { color: var(--good); font-weight: 700; }
+    .footer { color: var(--muted); text-align: center; margin-top: 18px; font-size: 13px; }
+    .roomcode { font-size: 30px; letter-spacing: 4px; font-weight: 800; }
+    .toast {
+      position: fixed; right: 16px; bottom: 16px; background: #1d2230; color: white;
+      border:1px solid var(--border); padding: 12px 14px; border-radius: 12px; max-width: 340px;
+      box-shadow: 0 12px 24px rgba(0,0,0,.3);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="lobbyView" class="topgrid">
+      <section class="panel stack">
+        <div>
+          <h1>CAH Online Multiplayer</h1>
+          <p class="small">Built from your spreadsheet deck. Share a room code, deal cards, judge chaos, crown a winner.</p>
+        </div>
+
+        <div class="stack">
+          <label>Name
+            <input id="nameInput" maxlength="24" placeholder="Your name">
+          </label>
+          <div class="row">
+            <button id="createBtn">Create room</button>
+            <button id="joinToggleBtn" class="secondary">Join room</button>
+          </div>
+        </div>
+
+        <div id="joinPanel" class="stack hidden">
+          <label>Room code
+            <input id="roomCodeInput" maxlength="5" placeholder="ABCDE">
+          </label>
+          <button id="joinBtn">Join game</button>
+        </div>
+      </section>
+
+      <section class="panel stack">
+        <h2>How it works</h2>
+        <div class="banner">Need at least <strong>3 players</strong>. One judge each round, everyone else submits the funniest response.</div>
+        <div class="banner">Room host chooses <strong>hand size</strong> and <strong>winning score</strong>, then starts the game.</div>
+        <div class="banner">For prompts with two blanks, players select <strong>2 white cards</strong>.</div>
+      </section>
+    </div>
+
+    <div id="gameView" class="gamegrid hidden">
+      <aside class="panel stack">
+        <div>
+          <div class="small">Room code</div>
+          <div id="roomCodeLabel" class="roomcode">-----</div>
+        </div>
+        <div id="hostControls" class="stack hidden">
+          <div class="row">
+            <label>Hand size
+              <input id="handSizeInput" type="number" min="5" max="12" value="10">
+            </label>
+            <label>Winning score
+              <input id="winningScoreInput" type="number" min="3" max="20" value="7">
+            </label>
+          </div>
+          <button id="startBtn">Start game</button>
+        </div>
+        <div id="roundInfo" class="banner"></div>
+        <div>
+          <h3>Players</h3>
+          <div id="scoreboard" class="scoreboard"></div>
+        </div>
+        <button id="advanceBtn" class="secondary hidden">Next round</button>
+      </aside>
+
+      <main class="stack">
+        <section class="panel stack">
+          <div id="promptArea"></div>
+          <div id="phaseHelp" class="small"></div>
+        </section>
+
+        <section id="judgeSection" class="panel stack hidden">
+          <h3>Judge view</h3>
+          <div id="judgeWall" class="cards judgeWall"></div>
+        </section>
+
+        <section class="panel stack">
+          <div class="row" style="align-items:center;">
+            <h3 style="margin:0;">Your hand</h3>
+            <div id="selectionInfo" class="small" style="margin-left:auto;"></div>
+          </div>
+          <div id="handArea" class="cards"></div>
+          <button id="submitBtn" class="hidden">Submit selected cards</button>
+        </section>
+      </main>
+    </div>
+
+    <div class="footer">Rooms live in server memory. Great for local hosting or a quick deployment to Render, Railway, Fly.io, or a tiny VPS.</div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let state = null;
+    let roomCode = "";
+    let selected = [];
+    let myName = localStorage.getItem("cahName") || "";
+
+    const $ = sel => document.querySelector(sel);
+    const show = (el, on=true) => el.classList.toggle("hidden", !on);
+    function toast(msg) {
+      const el = $("#toast");
+      el.textContent = msg;
+      show(el, true);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => show(el, false), 2600);
+    }
+
+    $("#nameInput").value = myName;
+
+    $("#joinToggleBtn").onclick = () => {
+      show($("#joinPanel"), $("#joinPanel").classList.contains("hidden"));
+    };
+
+    $("#createBtn").onclick = () => {
+      const name = ($("#nameInput").value || "Player").trim().slice(0,24);
+      localStorage.setItem("cahName", name);
+      socket.emit("createRoom", { name });
+    };
+
+    $("#joinBtn").onclick = () => {
+      const name = ($("#nameInput").value || "Player").trim().slice(0,24);
+      const code = ($("#roomCodeInput").value || "").trim().toUpperCase();
+      if (!code) return toast("Enter a room code.");
+      localStorage.setItem("cahName", name);
+      socket.emit("joinRoom", { name, code });
+    };
+
+    $("#startBtn").onclick = () => {
+      socket.emit("startGame", {
+        code: roomCode,
+        handSize: Number($("#handSizeInput").value || 10),
+        winningScore: Number($("#winningScoreInput").value || 7)
+      });
+    };
+
+    $("#submitBtn").onclick = () => {
+      socket.emit("submitCards", { code: roomCode, cardIds: selected });
+    };
+
+    $("#advanceBtn").onclick = () => {
+      socket.emit("nextRound", { code: roomCode });
+    };
+
+    socket.on("roomJoined", ({ code }) => {
+      roomCode = code;
+      $("#roomCodeLabel").textContent = code;
+      show($("#lobbyView"), false);
+      show($("#gameView"), true);
+      toast(`Joined room ${code}`);
+    });
+
+    socket.on("state", next => {
+      state = next;
+      if (next.code) roomCode = next.code;
+      render();
+    });
+
+    socket.on("errorMessage", msg => toast(msg));
+
+    function render() {
+      if (!state) return;
+      $("#roomCodeLabel").textContent = state.code;
+      const me = state.me;
+      const isHost = me && state.players.find(p => p.id === me.id)?.isHost;
+      const isJudge = me && state.judgeId === me.id;
+      const pick = state.currentPrompt?.pick || 1;
+
+      show($("#hostControls"), !state.started && !!isHost);
+      show($("#advanceBtn"), ["roundEnd", "gameover"].includes(state.phase) && (isHost || isJudge));
+
+      $("#roundInfo").innerHTML = `
+        <div><strong>Round:</strong> ${state.round || 0}</div>
+        <div><strong>Judge:</strong> ${state.judgeName || "TBD"}</div>
+        <div><strong>To win:</strong> ${state.winningScore} points</div>
+      `;
+
+      $("#scoreboard").innerHTML = state.players.map(p => `
+        <div class="player">
+          <div>
+            <strong>${escapeHtml(p.name)} ${p.id === state.judgeId ? '<span class="pill">Judge</span>' : ''}</strong>
+            <div class="small">${p.handCount} cards ${p.isHost ? "• host" : ""}</div>
+          </div>
+          <div class="badge">${p.score} pt${p.score === 1 ? "" : "s"}</div>
+        </div>
+      `).join("");
+
+      $("#promptArea").innerHTML = state.currentPrompt
+        ? `<div class="card black"><div style="font-size:28px;line-height:1.25;font-weight:700;">${renderPrompt(state.currentPrompt.text)}</div><div class="meta">BLACK CARD • PICK ${state.currentPrompt.pick}</div></div>`
+        : `<div class="banner">Waiting for game to start.</div>`;
+
+      let help = "";
+      if (!state.started) {
+        help = "Waiting in lobby. Host can start once 3 or more players have joined.";
+      } else if (state.phase === "playing") {
+        if (isJudge) {
+          help = "You are the judge this round. Sit back like a benevolent chaos monarch while the others submit cards.";
+        } else if (state.submissions?.some(s => s.playerId === me.id)) {
+          help = "Your answer is locked in. Waiting for the rest of the table.";
+        } else {
+          help = `Choose ${pick} white card${pick === 1 ? "" : "s"} and submit.`;
+        }
+      } else if (state.phase === "judging") {
+        help = isJudge
+          ? "Click the funniest submission to award the point."
+          : "The judge is deciding which submission wins the round.";
+      } else if (state.phase === "roundEnd") {
+        help = state.winner ? `${state.winner.playerName} won the round.` : "Round over.";
+      } else if (state.phase === "gameover") {
+        help = state.winner ? `${state.winner.playerName} hit ${state.winningScore} points and won the game.` : "Game over.";
+      }
+      $("#phaseHelp").textContent = help;
+
+      renderHand(me, pick, isJudge);
+      renderJudgeWall(isJudge);
+
+      $("#selectionInfo").textContent = me ? `${selected.length}/${pick} selected` : "";
+      const canSubmit = state.phase === "playing" && !isJudge && me &&
+        !state.submissions.some(s => s.playerId === me.id) &&
+        selected.length === pick;
+      show($("#submitBtn"), canSubmit);
+      $("#submitBtn").disabled = !canSubmit;
+    }
+
+    function renderHand(me, pick, isJudge) {
+      const handArea = $("#handArea");
+      if (!me) {
+        handArea.innerHTML = "";
+        return;
+      }
+      if (isJudge) {
+        handArea.innerHTML = `<div class="banner">Judges do not play cards this round.</div>`;
+        return;
+      }
+      handArea.innerHTML = (me.hand || []).map(card => `
+        <article class="card white ${selected.includes(card.id) ? "selected" : ""}" data-id="${card.id}">
+          <div style="font-size:24px;line-height:1.25;font-weight:700;">${escapeHtml(card.text)}</div>
+          <div class="meta">WHITE CARD</div>
+        </article>
+      `).join("");
+
+      [...handArea.querySelectorAll(".card")].forEach(el => {
+        el.onclick = () => {
+          if (!state || state.phase !== "playing") return;
+          if (state.submissions.some(s => s.playerId === me.id)) return;
+          const id = el.dataset.id;
+          if (selected.includes(id)) {
+            selected = selected.filter(x => x !== id);
+          } else {
+            if (selected.length >= pick) selected.shift();
+            selected.push(id);
+          }
+          render();
+        };
+      });
+    }
+
+    function renderJudgeWall(isJudge) {
+      const section = $("#judgeSection");
+      const wall = $("#judgeWall");
+      const visible = state.phase === "judging" || state.phase === "roundEnd" || state.phase === "gameover";
+      show(section, visible);
+
+      if (!visible) return;
+      if (state.phase === "judging") {
+        wall.innerHTML = state.submissions.map(sub => `
+          <article class="card white submission" data-id="${sub.id}">
+            <div>
+              ${sub.cards.map(card => `<div style="font-size:22px;line-height:1.25;font-weight:700;margin-bottom:12px;">${escapeHtml(card.text)}</div>`).join("")}
+            </div>
+            <div class="meta">${isJudge ? "Click to pick winner" : "Submission #" + sub.order}</div>
+          </article>
+        `).join("");
+        if (isJudge) {
+          [...wall.querySelectorAll(".submission")].forEach(el => {
+            el.onclick = () => socket.emit("pickWinner", { code: roomCode, submissionId: el.dataset.id });
+          });
+        }
+      } else if (state.winner) {
+        wall.innerHTML = `
+          <article class="card white">
+            <div>
+              ${state.winner.cards.map(card => `<div style="font-size:22px;line-height:1.25;font-weight:700;margin-bottom:12px;">${escapeHtml(card.text)}</div>`).join("")}
+            </div>
+            <div class="meta"><span class="status">${escapeHtml(state.winner.playerName)} won this round</span></div>
+          </article>
+        `;
+      } else {
+        wall.innerHTML = `<div class="banner">Waiting for submissions.</div>`;
+      }
+    }
+
+    function renderPrompt(text) {
+      return escapeHtml(text).replaceAll("_", "______");
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+  </script>
+</body>
+</html>
